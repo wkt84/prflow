@@ -61,6 +61,11 @@ closed / merged / draft の PR も通常の結果として返します。
   canonical JSON の SHA-256 です。本文の編集・削除で変わります。取得時刻・API の並び順・mergeable・CI・resolve 状態は含みません。
   既読位置の保存は呼び出し側で行います。
 
+## エージェント向けの規約
+
+レビュアー・実装者の手順、待ち方、終了条件をまとめた AGENTS.md 用の文面は
+[docs/agents-protocol.md](docs/agents-protocol.md) にあります。対象リポジトリの AGENTS.md に追記して使います。
+
 ## 判定レビューの書式
 
 信頼済みアカウントが提出した COMMENT レビューで、本文が次の形のものを判定レビューの候補とします。
