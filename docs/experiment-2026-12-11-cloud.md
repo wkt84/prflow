@@ -1,4 +1,4 @@
-# §8 事前実験記録（Claude Code Cloud 側）2026-12-11
+# §8 事前実験記録 2026-12-11
 
 テスト PR: wkt84/prflow#1（マージしない）。全投稿は Cloud 上の gh（gh 2.89.0、アカウント wkt84）から実行。
 Codex 側の役割（判定レビュー）も Cloud から代理投稿した。
@@ -44,8 +44,28 @@ PR 購読（subscribe_pr_activity）で届いた通知:
 - 自分の投稿にも通知が届く（遅延 2〜3 秒）。通知にはフッター付き投稿が自分のものである可能性の注記が付く。
 - 自宅 Codex の投稿にはフッターが付かない想定のため、人の投稿として届く（未確認）。
 
-## 未確認（自宅 Ubuntu / Windows）
+## 自宅 Ubuntu（Codex 側）
 
-- Codex 側 `gh event listen` での各イベントの受理・配信、空レビューで review.submitted が来るか。
-- 自宅から投稿した判定レビューにフッターが付かないこと、prflow status の判定。
-- Ubuntu / Windows での prflow status（UTF-8、全ページ取得）。
+Ubuntu 24.04.5 LTS、gh 2.106.1、アカウント wkt84。prflow status は正常動作、日本語の文字化けなし。
+
+操作ごとに `gh event listen`（review.submitted / head.changed / state.changed、`--timeout 5m`）を起動し直した結果:
+
+| 操作 | 受信イベント | 終了コード |
+|---|---|---|
+| (a) 行コメントへの返信（自宅から） | review.submitted（自動作成された空レビュー 6294144044） | 0 |
+| (b) Codex 判定レビュー（自宅から、commit_id 指定） | review.submitted | 0 |
+| (c) 実験ブランチへの push | head.changed | 0 |
+| (d) PR の close | state.changed | 0 |
+
+- 自宅から投稿した本文にはフッターが付かない。(b) は prflow で `lgtm`・warnings なしと判定された。
+- (a) の空レビューの commit_id は投稿時の HEAD だった（Cloud からの返信時は返信先の古い SHA。push 直後だったためと推測）。
+- Cloud 側の組み込み監視は (a) で review_comment.created のみ、(b) で review.submitted（フッターなし＝人の投稿扱い）、
+  (c) で通知なし、(d) で pull_request.closed（購読は自動解除）。
+
+## 結論
+
+- **COMMENT 方式を採用する。** 自己 PR への投稿・commit_id 指定・Codex 側の review.submitted 通知のすべてが成立した。
+- 行コメントへの返信ごとに空レビューが作られ Codex 側の review.submitted が発生する。
+  Codex 側は通知ごとに status を取り直し、有効な完了宣言（response_complete）が出るまで待機を再開する。
+- Claude 側は自分の投稿でも通知を受けるが、フッターの注記で自分の投稿と識別できる。
+- Windows は未検証。

@@ -8,9 +8,6 @@ Claude Code・Codex 等のエージェントが PR を協調して扱う際に�
 - `gh api` の REST GET だけを使います。投稿・マージ・CI 判定は行いません。
 - Python 3.11 以上、標準ライブラリのみ。外部依存は [GitHub CLI](https://cli.github.com/)（認証済み）だけです。
 
-> **現状**: 回答完了宣言（`response_complete`）の方式は実機実験で決める段階のため、
-> 現在の実装では常に `null` を返します。
-
 ## 使い方
 
 ```bash
@@ -44,7 +41,7 @@ closed / merged / draft の PR も通常の結果として返します。
   "pr": {"number": 123, "head_sha": "...", "state": "open", "draft": false, "merged": false,
          "author": "maintainer", "is_cross_repository": false},
   "latest_protocol_review": {"id": 123456, "commit_id": "...", "verdict": "changes_required", "current_head": false},
-  "response_complete": null,
+  "response_complete": {"source": "review", "id": 987654, "review_id": 123456, "head_sha": "..."},
   "reviews": [],
   "review_comments": [],
   "pr_comments": [],
@@ -56,6 +53,8 @@ closed / merged / draft の PR も通常の結果として返します。
 - `latest_protocol_review`: 判定レビューがなければ `null`。`verdict` は `lgtm` / `changes_required` / `unknown`。
   最新候補が不正・確定不能なら `unknown` とし、古い判定には戻りません。
   最新候補自体を特定できない場合は `id` 等も `null` になります。
+- `response_complete`: 有効な回答完了宣言のうち最新のもの。なければ `null`。
+  最新の判定レビューが不正・不明な場合は常に `null` です。
 - `reviews` / `review_comments` / `pr_comments`: 必要なフィールドだけを ID 順に並べ、本文は省略しません。
   PENDING レビューは含めません。削除済みユーザー等の欠損は `null` とし、理由を `warnings` に記録します。
 - `fingerprint`: PR の HEAD・state・draft・merged、提出済みレビュー、行コメント、通常コメントの
@@ -96,6 +95,36 @@ Codex review
 gh api --method POST repos/OWNER/REPO/pulls/123/reviews \
   -f event=COMMENT -f commit_id="$HEAD_SHA" -f body="$BODY"
 ```
+
+## 回答完了宣言の書式（COMMENT レビュー方式）
+
+実装者は、修正の push とすべての指摘への回答を済ませてから、次の 2 行だけを本文とする
+COMMENT レビューを `commit_id` に現在の HEAD を指定して新規に投稿します。
+
+```text
+Claude response
+prflow:ready review=<最新の判定レビュー ID> head=<現在の HEAD の完全な SHA>
+```
+
+```bash
+gh api --method POST repos/OWNER/REPO/pulls/123/reviews \
+  -f event=COMMENT -f commit_id="$HEAD_SHA" \
+  -f body="Claude response
+prflow:ready review=$REVIEW_ID head=$HEAD_SHA"
+```
+
+有効になる条件は次のすべてです。
+
+- 信頼済みアカウントが提出した COMMENTED レビューである。
+- 本文全体が上の 2 行に一致する（改行コード、末尾の改行、Claude Code の既知のフッターは許容）。
+- `review=` が検証済みの最新判定レビュー ID、`head=` が現在の HEAD とレビューの `commit_id` の両方に一致する。
+- `(submitted_at, レビュー ID)` が判定レビューより大きい（同一秒なら ID で比較）。
+
+判定レビューより後に出された宣言が無効な場合は、理由を `warnings` に記録します。
+通常コメントのマーカーや、行コメントへの返信で自動作成される空のレビューは宣言として扱いません。
+有効な宣言を検出したときは、それ以前に投稿された回答も含まれるよう、全体をもう一度取得し直します。
+
+宣言は自己申告です。回答の完全性・妥当性は、レビュアーが本文とコメントを読んで判断してください。
 
 ## 取得処理
 
