@@ -171,12 +171,12 @@ while :; do
   left=$((end - SECONDS - STATUS_MAX))   # 最後の status の時間を残して、まだ待てる秒数
   [ "$left" -ge 1 ] || break
   t=$(( left < 300 ? left : 300 ))
+  rc=0   # 想定内の非ゼロ終了（8 など）で errexit（bash -e）に止められないよう || で受ける
   timeout "$((t + 15))" gh event listen --resource "$PR_URL" \
     --event com.github.pull_request.review.submitted.v1 \
     --event com.github.pull_request.head.changed.v1 \
     --event com.github.pull_request.state.changed.v1 \
-    --timeout "${t}s" >/dev/null 2>&1
-  rc=$?
+    --timeout "${t}s" >/dev/null 2>&1 || rc=$?
   if [ "$rc" -ne 0 ] && [ "$rc" -ne 8 ]; then   # listen が使えないときは定期取得に切り替える
     left=$((end - SECONDS - STATUS_MAX))
     [ "$left" -ge 1 ] && sleep "$(( left < 60 ? left : 60 ))"
@@ -214,8 +214,9 @@ exit "$result"
 - 自分の投稿にも通知が届きます。フッターが付いた自分の投稿への通知では、status を確認するだけにし、それ自体には反応しません。
 - push（HEAD の変化）は通知されません。
 - 通知されない変更を拾うため、定期的に status を取り直します。
-- Cloud で prflow を使えない場合は、`gh api` で同じ 4 つの endpoint を取得し、この規約を手作業で当てはめます。
-  判断がつかないときは、人間か自宅側に任せます。
+- prflow を使えない場合（`uvx` で取得できない、実行に失敗する など）は、判定や完了宣言の有効性を手作業で判断しません。
+  手作業では、全ページの取得、取得中の HEAD の変化、`(submitted_at, ID)` による順序付けといった、prflow と同じ判定を保証できないためです。
+  行動を止めて、人間に引き継いでください。
 
 #### Claude Code（Windows）
 
