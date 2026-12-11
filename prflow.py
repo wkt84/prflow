@@ -625,11 +625,27 @@ def collect_snapshot(
     actor: str,
     declaration_finder: DeclarationFinder = find_response_complete,
 ) -> dict[str, Any]:
+    """スナップショットを取得する。
+
+    宣言より前に投稿された回答が取得結果から漏れないよう、宣言を検出したら必ず取り直す。
+    取り直した結果の宣言が前回検出したものと同じなら、その結果のコメント一覧は宣言の検出後に
+    取得したものなので、それを返す。別の宣言に変わっていたら、その宣言について同じことを
+    追加で最大 MAX_EXTRA_ROUNDS 回繰り返し、なお安定しなければエラーにする。
+    宣言が無効になった（None）場合はそのまま返す。
+    """
     snapshot = build_snapshot(target, actor, fetch_round(client, target), declaration_finder)
-    if snapshot["response_complete"] is not None:
-        # 宣言より前に投稿された回答が取得結果から漏れないよう、検出後に必ず取り直す。
-        log("response-complete marker detected; re-fetching")
+    detected = snapshot["response_complete"]
+    changes = 0
+    while detected is not None:
+        log(f"response-complete declaration {detected['id']} detected; re-fetching")
         snapshot = build_snapshot(target, actor, fetch_round(client, target), declaration_finder)
+        current = snapshot["response_complete"]
+        if current is None or current["id"] == detected["id"]:
+            break
+        changes += 1
+        if changes > MAX_EXTRA_ROUNDS:
+            raise PrflowError("response-complete declaration kept changing during fetch; giving up")
+        detected = current
     return snapshot
 
 

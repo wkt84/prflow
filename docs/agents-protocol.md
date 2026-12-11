@@ -157,28 +157,56 @@ Claude Code Cloud から投稿すると、本文の末尾にフッターが自�
 #### Codex（Ubuntu）
 
 `gh event listen` で待ちます。イベントを 1 件受け取ると終了コード 0 で、タイムアウトすると 8 で終了します。
-次のループは、fingerprint が変わるか期限が来ると抜けます。
-`WAIT` には、コマンドの実行時間の上限と、残りの累積待機時間のどちらも超えない秒数を指定してください。
+次のループは、fingerprint が変わるか、期限が来ると抜けます。
+
+- `WAIT` には、コマンドの実行時間の上限と、残りの累積待機時間のどちらも超えない秒数を指定します。
+  ループは `WAIT` + 15 秒程度以内に終わります。
+- `STATUS_MAX` は status 1 回に許す最長の秒数です。期限までの残りがこれを下回ると、新たに待たずに終了します。
+  `WAIT` は `STATUS_MAX` より大きくしてください。
+- 待ち時間（listen と、listen が使えないときの sleep）は、残り時間に合わせて短くします。
 
 ```bash
-PR_URL="https://github.com/OWNER/REPO/pull/123"; KNOWN="<既読の fingerprint>"; WAIT=600
-out=$(mktemp); end=$((SECONDS + WAIT))
-while [ "$SECONDS" -lt "$end" ]; do
-  gh event listen --resource "$PR_URL" \
+(
+PR_URL="https://github.com/OWNER/REPO/pull/123"; KNOWN="<既読の fingerprint>"; WAIT=600; STATUS_MAX=90
+end=$((SECONDS + WAIT)); out=$(mktemp); tmp=$(mktemp); result=2
+while :; do
+  left=$((end - SECONDS - STATUS_MAX))   # 最後の status の時間を残して、まだ待てる秒数
+  [ "$left" -ge 1 ] || break
+  t=$(( left < 300 ? left : 300 ))
+  timeout "$((t + 15))" gh event listen --resource "$PR_URL" \
     --event com.github.pull_request.review.submitted.v1 \
     --event com.github.pull_request.head.changed.v1 \
     --event com.github.pull_request.state.changed.v1 \
-    --timeout 5m >/dev/null 2>&1
+    --timeout "${t}s" >/dev/null 2>&1
   rc=$?
-  [ "$rc" -eq 0 ] || [ "$rc" -eq 8 ] || sleep 60   # listen が使えないときは定期取得に切り替える
-  <PRFLOW> status "$PR_URL" --actor <ACTOR> > "$out" || { sleep 60; continue; }
-  fp=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["fingerprint"])' "$out")
-  [ "$fp" != "$KNOWN" ] && break
+  if [ "$rc" -ne 0 ] && [ "$rc" -ne 8 ]; then   # listen が使えないときは定期取得に切り替える
+    left=$((end - SECONDS - STATUS_MAX))
+    [ "$left" -ge 1 ] && sleep "$(( left < 60 ? left : 60 ))"
+  fi
+  if timeout "$STATUS_MAX" <PRFLOW> status "$PR_URL" --actor <ACTOR> > "$tmp"; then
+    mv "$tmp" "$out"; tmp=$(mktemp); result=3
+    fp=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["fingerprint"])' "$out")
+    [ "$fp" != "$KNOWN" ] && { result=0; break; }
+  else
+    result=2
+  fi
 done
-cat "$out"
+[ "$result" -ne 2 ] && cat "$out"
+rm -f "$out" "$tmp"
+exit "$result"
+)
 ```
 
-ループを抜けたら、出力された status を読んで判断します。fingerprint が変わっていなければ、待機時間を合計して、続けるか人間に報告するかを決めます。
+終了コードで結果を区別します。
+
+| 終了コード | 意味 | stdout |
+|---|---|---|
+| 0 | fingerprint が変わった | 最新の status |
+| 3 | 期限まで変化がなかった | 最新の status |
+| 2 | 最後の status の取得に失敗した（または一度も取得できなかった） | なし |
+
+0 なら status を読んで判断します。3 なら待機時間を合計して、続けるか人間に報告するかを決めます。
+2 なら少し間をあけて status を単独で取り直し、失敗が続けば人間に報告します。
 
 #### Claude Code Cloud
 

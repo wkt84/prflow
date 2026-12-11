@@ -501,6 +501,41 @@ class DeclarationTests(unittest.TestCase):
         snap = snapshot([judgment(sha=SHA_B, verdict="LGTM"), declaration()])
         self.assertEqual(snap["response_complete"]["id"], 20)
 
+    def test_declaration_changed_during_refetch(self):
+        # PR #2 のレビューで指摘された順序: 初回に宣言 11 を検出 → 再取得で通常コメントを取得
+        # → 同じ HEAD で追加回答と宣言 12 が投稿される → レビューを取得。
+        client = FakeClient(make_pr(SHA_B))
+        client.routes["repos/owner/repo/pulls/123/reviews"] = [
+            [judgment(), declaration(11)],
+            [judgment(), declaration(11), declaration(12, at="2026-12-11T11:05:00Z")],
+        ]
+        client.routes["repos/owner/repo/issues/123/comments"] = [
+            [], [], [make_issue_comment(1, "追加回答")]]
+        with redirect_stderr(io.StringIO()):
+            snap = prflow.collect_snapshot(client, TARGET, ACTOR)
+        self.assertEqual(snap["response_complete"]["id"], 12)
+        self.assertEqual([c["body"] for c in snap["pr_comments"]], ["追加回答"])
+        self.assertEqual(len(client.calls), 15)
+
+    def test_declaration_keeps_changing_is_error(self):
+        client = FakeClient(make_pr(SHA_B))
+        client.routes["repos/owner/repo/pulls/123/reviews"] = [
+            [judgment()] + [declaration(20 + i, at=f"2026-12-11T11:0{i}:00Z") for i in range(k + 1)]
+            for k in range(6)
+        ]
+        with redirect_stderr(io.StringIO()), self.assertRaisesRegex(prflow.PrflowError, "kept changing"):
+            prflow.collect_snapshot(client, TARGET, ACTOR)
+        self.assertEqual(len(client.calls), 20)  # 初回 + 再取得 3 回
+
+    def test_declaration_invalidated_during_refetch(self):
+        # 再取得中に push されて宣言が無効になった場合は、宣言なしの結果を返す。
+        client = FakeClient([make_pr(SHA_B), make_pr(SHA_B), make_pr(SHA_C)],
+                            reviews=[judgment(), declaration()])
+        with redirect_stderr(io.StringIO()):
+            snap = prflow.collect_snapshot(client, TARGET, ACTOR)
+        self.assertIsNone(snap["response_complete"])
+        self.assertEqual(snap["pr"]["head_sha"], SHA_C)
+
     def test_detection_triggers_refetch(self):
         client = FakeClient(make_pr(SHA_B), reviews=[judgment(), declaration()])
         with redirect_stderr(io.StringIO()) as err:
