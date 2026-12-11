@@ -837,6 +837,13 @@ class MainTests(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertEqual(out, "")
 
+    def test_version(self):
+        out = io.StringIO()
+        with mock.patch.object(sys, "stdout", out), self.assertRaises(SystemExit) as cm:
+            prflow.main(["--version"])
+        self.assertEqual(cm.exception.code, 0)
+        self.assertEqual(out.getvalue().strip(), f"prflow {prflow.__version__}")
+
     def test_keyboard_interrupt(self):
         class Interrupted:
             def get_object(self, path):

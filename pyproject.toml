@@ -1,18 +1,38 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "prflow"
-version = "0.1.0"
-description = "Read-only GitHub PR review status for agent collaboration"
+dynamic = ["version"]
+description = "Read-only GitHub PR review status for collaborating coding agents (uses gh REST GET only)"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Akihisa Wakita"}]
+keywords = ["github", "pull-request", "code-review", "gh", "agents"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Software Development :: Quality Assurance",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/wkt84/prflow"
+Repository = "https://github.com/wkt84/prflow"
+Issues = "https://github.com/wkt84/prflow/issues"
 
 [project.scripts]
 prflow = "prflow:main"
 
 [tool.setuptools]
 py-modules = ["prflow"]
+
+[tool.setuptools.dynamic]
+version = {attr = "prflow.__version__"}
