@@ -18,6 +18,7 @@ import sys
 from dataclasses import dataclass
 from typing import Any, Callable, Protocol
 
+__version__ = "0.1.0"
 SCHEMA_VERSION = 1
 GH_TIMEOUT_SECONDS = 30
 MAX_EXTRA_ROUNDS = 2  # 取得中に PR が変化した場合の追加取得回数
@@ -673,6 +674,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="prflow", description="Read-only GitHub PR review status for agent collaboration."
     )
+    parser.add_argument("--version", action="version", version=f"prflow {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     status = sub.add_parser("status", help="print a JSON snapshot of the PR review state")
     status.add_argument("pr_url", help="https://github.com/OWNER/REPO/pull/NUMBER")

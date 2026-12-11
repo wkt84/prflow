@@ -8,13 +8,20 @@ Claude Code・Codex 等のエージェントが PR を協調して扱う際に�
 - `gh api` の REST GET だけを使います。投稿・マージ・CI 判定は行いません。
 - Python 3.11 以上、標準ライブラリのみ。外部依存は [GitHub CLI](https://cli.github.com/)（認証済み）だけです。
 
-## 使い方
+## インストールと使い方
+
+[uv](https://docs.astral.sh/uv/) で、バージョンを固定して使うことを推奨します。
 
 ```bash
-python prflow.py status https://github.com/OWNER/REPO/pull/123 --actor maintainer
-# または pip install . の後
+# 一時実行（インストール不要）
+uvx prflow@0.1.0 status https://github.com/OWNER/REPO/pull/123 --actor maintainer
+
+# ツールとしてインストール
+uv tool install prflow==0.1.0
 prflow status https://github.com/OWNER/REPO/pull/123 --actor maintainer
 ```
+
+`pip install prflow` や、リポジトリの `prflow.py` を直接 `python prflow.py ...` で実行することもできます。
 
 - PR URL は `https://github.com/OWNER/REPO/pull/NUMBER` の形式のみ受け付けます。
 - `--actor` は信頼済み GitHub アカウント名（必須、大文字小文字は区別しない）。
@@ -64,7 +71,7 @@ closed / merged / draft の PR も通常の結果として返します。
 ## エージェント向けの規約
 
 レビュアー・実装者の手順、待ち方、終了条件をまとめた AGENTS.md 用の文面は
-[docs/agents-protocol.md](docs/agents-protocol.md) にあります。対象リポジトリの AGENTS.md に追記して使います。
+[docs/agents-protocol.md](https://github.com/wkt84/prflow/blob/main/docs/agents-protocol.md) にあります。対象リポジトリの AGENTS.md に追記して使います。
 
 ## 判定レビューの書式
 
